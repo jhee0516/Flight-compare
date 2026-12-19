@@ -11,7 +11,7 @@ from app.flight_compare_service import compare_flight_prices
 def get_flight_list(result: dict) -> list:
     """SerpApi 응답에서 항공편 목록을 추출한다."""
     if result.get("error"):
-        raise RuntimeError(result["error"])
+        raise RuntimeError("항공편을 조회하지 못했습니다.")
 
     return (
         result.get("best_flights", [])

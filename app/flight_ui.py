@@ -7,33 +7,68 @@ from datetime import date, time
 from app.airports import AIRPORTS
 
 
+def render_natural_search():
+    from app.natural_language_service import REQUIRED, extract_conditions
+
+    with st.form("natural_query", clear_on_submit=True):
+        query = st.text_input("여행 조건을 문장으로 입력하세요",
+                              placeholder="내년 2월 10일 인천에서 오사카 4박, 성인 3명")
+        apply = st.form_submit_button("조건 적용")
+        reset = st.form_submit_button("대화 초기화")
+    if reset:
+        st.session_state.pop("conditions", None)
+    previous = st.session_state.get("conditions")
+    if apply and query.strip():
+        try:
+            with st.spinner("여행 조건을 확인하고 있습니다…"):
+                current = extract_conditions(query, previous)
+        except (RuntimeError, ValueError) as exc:
+            st.error(str(exc))
+        else:
+            st.session_state.conditions = previous = current
+            if all(getattr(current, k) is not None for k in REQUIRED):
+                values = current.model_dump(exclude_none=True, exclude={"unsupported"})
+                for direction in ("outbound", "inbound"):
+                    values.setdefault(direction + "_start", time.min)
+                    values.setdefault(direction + "_end", time(23, 59))
+                values.setdefault("inspect_baggage", False)
+                st.session_state.update(values)
+                st.success("아래 조건을 확인한 뒤 항공권 검색을 눌러 주세요.")
+    if previous:
+        missing = [label for k, label in REQUIRED.items() if getattr(previous, k) is None]
+        if missing:
+            st.info(", ".join(missing) + " 정보를 추가로 알려 주세요. 아직 검색 폼에 반영되지 않았습니다.")
+        st.caption("후속 입력은 마지막 자연어 조건을 기준으로 합니다. 대화 초기화 시 검색 폼은 유지됩니다.")
+
+
 def render_search(airport_options):
     apply_theme()
     render_header()
+    render_natural_search()
     with st.form("flight_search", border=False):
         st.radio("여정 유형", ["⇄  왕복", "→  편도"], horizontal=True, label_visibility="collapsed", key="trip_preference")
         left, right = st.columns(2, gap="small")
         with left:
-            origin = st.selectbox("♧  출발지", airport_options, index=airport_options.index("ICN"), format_func=compact_airport)
+            origin = st.selectbox("♧  출발지", airport_options, index=airport_options.index("ICN"), format_func=compact_airport, key="origin")
         with right:
-            destination = st.selectbox("♧  도착지", airport_options, index=airport_options.index("NRT"), format_func=compact_airport)
+            destination = st.selectbox("♧  도착지", airport_options, index=airport_options.index("NRT"), format_func=compact_airport, key="destination")
         left, right = st.columns(2, gap="small")
         with left:
-            departure_date = st.date_input("▢  가는 날", value=date(2026, 12, 11), format="YYYY-MM-DD")
+            departure_date = st.date_input("▢  가는 날", value=date(2026, 12, 11), format="YYYY-MM-DD", key="departure_date")
         with right:
-            return_date = st.date_input("▢  오는 날", value=date(2026, 12, 14), format="YYYY-MM-DD")
-        adults = st.selectbox("♙  성인", range(1, 10), format_func=lambda n: f"{n}명")
+            return_date = st.date_input("▢  오는 날", value=date(2026, 12, 14), format="YYYY-MM-DD", key="return_date")
+        adults = st.selectbox("♙  성인", range(1, 10), format_func=lambda n: f"{n}명", key="adults")
         with st.expander("상세 검색 옵션"):
             st.caption("왕복과 출국·귀국 편도 조합의 가격을 함께 비교합니다.")
             left, right = st.columns(2)
             with left:
-                outbound_start = st.time_input("출국 시작 시간", value=time(0, 0))
-                outbound_end = st.time_input("출국 종료 시간", value=time(10, 30))
+                outbound_start = st.time_input("출국 시작 시간", value=time(0, 0), key="outbound_start")
+                outbound_end = st.time_input("출국 종료 시간", value=time(10, 30), key="outbound_end")
             with right:
-                inbound_start = st.time_input("귀국 시작 시간", value=time(9, 30))
-                inbound_end = st.time_input("귀국 종료 시간", value=time(15, 0))
+                inbound_start = st.time_input("귀국 시작 시간", value=time(9, 30), key="inbound_start")
+                inbound_end = st.time_input("귀국 종료 시간", value=time(15, 0), key="inbound_end")
             max_departures = st.slider("왕복 출국편 상세 조회 개수", 1, 5, 3)
-            inspect_baggage = st.checkbox("예약처별 가격 및 수하물 상세 조회", value=False)
+            inspect_baggage = st.checkbox("예약처별 가격 및 수하물 상세 조회", value=False, key="inspect_baggage")
         submitted = st.form_submit_button("⌕  항공권 검색", type="primary", use_container_width=True)
     return (origin, destination, departure_date, return_date, adults,
             outbound_start, outbound_end, inbound_start, inbound_end,
@@ -98,10 +133,13 @@ def render_header():
     st.markdown(f'''<div class="brand"><span class="plane">&#9992;</span> Flight Compare <span class="moon" title="Flight Compare">☾</span></div>
     <div class="hero"><h1>항공권 <span>가격 비교</span></h1><p>원하는 일정의 항공권을 한눈에 비교해보세요.</p>
     <svg class="hero-plane" viewBox="0 0 50 35" aria-hidden="true"><path d="M2 32Q31 17 20 10" fill="none" stroke="#b4bff1" stroke-dasharray="2 3"/><path d="M23 9L46 3 32 18 31 10 23 9M31 10L46 3" fill="#f2f4ff" stroke="#91a2ed" stroke-width="1.6"/></svg>
-    <img class="crew" src="data:image/png;base64,{crew_image}" alt="Three fluffy puppy airline crew mascots" /></div>''', unsafe_allow_html=True)
+    {crew_image}</div>''', unsafe_allow_html=True)
 
 
 @st.cache_data
 def _crew_image():
     asset = Path(__file__).resolve().parent.parent / "assets" / "flight-crew.png"
-    return base64.b64encode(asset.read_bytes()).decode("ascii")
+    if not asset.is_file():
+        return ""
+    encoded = base64.b64encode(asset.read_bytes()).decode("ascii")
+    return f'<img class="crew" src="data:image/png;base64,{encoded}" alt="Flight crew">'

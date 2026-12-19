@@ -248,7 +248,14 @@ def show_comparison(result, adults, provider_comparison=None):
     ]
 
     if prices:
-        cheapest = min(prices, key=lambda item: item[1])
+        prices.sort(key=lambda item: item[1])
+        cheapest = prices[0]
+        if st.session_state.get("conditions") and len(prices) > 1:
+            gap = prices[1][1] - cheapest[1]
+            if gap:
+                st.success(f"가격 기준 추천은 {cheapest[0]}입니다. {prices[1][0]}보다 전체 {won(gap)} 저렴합니다.")
+            else:
+                st.info("최저 표시 가격이 같은 조합이 있습니다.")
 
         st.info(
             f"조회된 표시 가격 기준 최저가: "
@@ -375,8 +382,8 @@ if submitted:
                 "WEIGHT_UNKNOWN: 무료 위탁수하물 안내는 있으나 "
                 "무게 확인 불가 / "
                 "INCLUDED: 제공된 정보에서 수하물 포함으로 분류됨. "
-                "3명 각각의 수하물 조건은 별도 검증이 필요합니다."
+                "승객 각각의 수하물 조건은 별도 검증이 필요합니다."
             )
 
-    except Exception as exc:
-        st.error(f"검색 중 오류가 발생했습니다: {exc}")
+    except Exception:
+        st.error("검색에 실패했습니다. 조건과 API 설정을 확인해 주세요.")

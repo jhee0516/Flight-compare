@@ -43,8 +43,8 @@ def main():
     load_dotenv()
 
     adults = 3
-    departure_date = "2026-12-11"
-    return_date = "2026-12-14"
+    departure_date = "2027-01-15"
+    return_date = "2027-01-18"
 
     # False: 기존 항공권 가격 검색만 실행
     # True: 편도 출국·귀국 상위 1개씩 예약 옵션 추가 조회
